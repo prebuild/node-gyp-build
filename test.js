@@ -183,7 +183,11 @@ test('resolve prefers the declared addon when a build has many', function (t) {
     'build/Release/better_sqlite3.node': ''
   })
 
-  t.is(resolve(dir), path.join(dir, 'build/Release', 'better_sqlite3.node'))
+  // readdir order is not specified; a naive files[0] pick can already be
+  // the right addon (e.g. alphabetical filesystems), so force the decoy first
+  withFileFirst('test_extension.node', function () {
+    t.is(resolve(dir), path.join(dir, 'build/Release', 'better_sqlite3.node'))
+  })
   t.end()
 })
 
@@ -194,7 +198,9 @@ test('resolve prefers the package name without a binding.gyp', function (t) {
     'build/Release/better_sqlite3.node': ''
   })
 
-  t.is(resolve(dir), path.join(dir, 'build/Release', 'better_sqlite3.node'))
+  withFileFirst('test_extension.node', function () {
+    t.is(resolve(dir), path.join(dir, 'build/Release', 'better_sqlite3.node'))
+  })
   t.end()
 })
 
@@ -217,6 +223,25 @@ function fixture (files) {
   }
 
   return dir
+}
+
+function withFileFirst (name, fn) {
+  var orig = fs.readdirSync
+  fs.readdirSync = function (dir, opts) {
+    var files = orig.call(fs, dir, opts)
+    var i = files.indexOf(name)
+    if (i > 0) {
+      files = files.slice()
+      files.splice(i, 1)
+      files.unshift(name)
+    }
+    return files
+  }
+  try {
+    fn()
+  } finally {
+    fs.readdirSync = orig
+  }
 }
 
 function getTupleName (tuple) {
