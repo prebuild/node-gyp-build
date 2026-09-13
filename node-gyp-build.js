@@ -31,10 +31,12 @@ load.resolve = load.path = function (dir) {
   } catch (err) {}
 
   if (!prebuildsOnly) {
-    var release = getFirst(path.join(dir, 'build/Release'), matchBuild)
+    var names = candidateNames(dir)
+
+    var release = getFirst(path.join(dir, 'build/Release'), matchBuild, names)
     if (release) return release
 
-    var debug = getFirst(path.join(dir, 'build/Debug'), matchBuild)
+    var debug = getFirst(path.join(dir, 'build/Debug'), matchBuild, names)
     if (debug) return debug
   }
 
@@ -82,9 +84,45 @@ function readdirSync (dir) {
   }
 }
 
-function getFirst (dir, filter) {
+function getFirst (dir, filter, names) {
   var files = readdirSync(dir).filter(filter)
+
+  // The directory may contain other addons, such as test extensions built
+  // by the same binding.gyp, so prefer the names the package declares
+  for (var i = 0; i < names.length; i++) {
+    var file = names[i] + '.node'
+    if (files.includes(file)) return path.join(dir, file)
+  }
+
   return files[0] && path.join(dir, files[0])
+}
+
+// Names the package's addon is expected to have: the literal target names
+// from binding.gyp, in declaration order, then the normalized package name
+function candidateNames (dir) {
+  var names = []
+  var gyp = readFileSync(path.join(dir, 'binding.gyp'))
+  var re = /['"]target_name['"]\s*:\s*['"]([^'"]+)['"]/g
+  var match = null
+
+  while ((match = re.exec(gyp)) !== null) {
+    names.push(match[1])
+  }
+
+  try {
+    var name = runtimeRequire(path.join(dir, 'package.json')).name
+    names.push(name.split('/').pop().replace(/-/g, '_'))
+  } catch (err) {}
+
+  return names
+}
+
+function readFileSync (file) {
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch (err) {
+    return ''
+  }
 }
 
 function matchBuild (name) {

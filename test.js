@@ -2,6 +2,10 @@
 
 var test = require('tape')
 var shuffle = require('array-shuffle')
+var fs = require('fs')
+var os = require('os')
+var path = require('path')
+var resolve = require('.').resolve
 var parseTags = require('.').parseTags
 var matchTags = require('.').matchTags
 var compareTags = require('.').compareTags
@@ -164,6 +168,56 @@ test('match tuples', function (t) {
   t.is(tuples.some(matchTuple('other', 'arm64')), false)
   t.end()
 })
+
+test('resolve prefers the declared addon when a build has many', function (t) {
+  var dir = fixture({
+    'binding.gyp': [
+      '{',
+      "  'targets': [",
+      "    { 'target_name': 'better_sqlite3' },",
+      "    { 'target_name': 'test_extension' }",
+      '  ]',
+      '}'
+    ].join('\n'),
+    'build/Release/test_extension.node': '',
+    'build/Release/better_sqlite3.node': ''
+  })
+
+  t.is(resolve(dir), path.join(dir, 'build/Release', 'better_sqlite3.node'))
+  t.end()
+})
+
+test('resolve prefers the package name without a binding.gyp', function (t) {
+  var dir = fixture({
+    'package.json': '{ "name": "better-sqlite3" }',
+    'build/Release/test_extension.node': '',
+    'build/Release/better_sqlite3.node': ''
+  })
+
+  t.is(resolve(dir), path.join(dir, 'build/Release', 'better_sqlite3.node'))
+  t.end()
+})
+
+test('resolve falls back to the first addon when nothing matches', function (t) {
+  var dir = fixture({
+    'binding.gyp': "{ 'targets': [{ 'target_name': 'missing' }] }",
+    'build/Release/only.node': ''
+  })
+
+  t.is(resolve(dir), path.join(dir, 'build/Release', 'only.node'))
+  t.end()
+})
+
+function fixture (files) {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'node-gyp-build-'))
+
+  for (var name in files) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+    fs.writeFileSync(path.join(dir, name), files[name])
+  }
+
+  return dir
+}
 
 function getTupleName (tuple) {
   return tuple.name
